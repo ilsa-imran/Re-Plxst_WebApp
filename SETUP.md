@@ -13,6 +13,21 @@ The website never talks to the database directly. It talks to the API, and the A
 
 ---
 
+## Live now
+
+| What | Address | Dashboard |
+|---|---|---|
+| **Website** | https://replxst.netlify.app | https://app.netlify.com/projects/replxst |
+| **Backend (API)** | https://replxst-api.onrender.com (check: `/health`) | https://dashboard.render.com |
+| **Database** | Neon project `replxst` (Singapore) | https://console.neon.tech |
+| **Code** | https://github.com/ilsa-imran/Re-Plxst_WebApp | |
+
+Every change pushed to GitHub updates the website and the backend automatically.
+The first team login was made from `ADMIN_EMAIL` / `ADMIN_PASSWORD` in Render → replxst-api → Environment.
+The "Powered by Netlify" badge is switched off (Netlify → Settings → General → Powered by Netlify badge).
+
+---
+
 ## A. Run it on this computer (for testing)
 
 You need **Node.js** (already installed). Open PowerShell in the `rePlxst-app\backend` folder.
