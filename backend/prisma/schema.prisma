@@ -201,3 +201,12 @@ model Volunteer {
   @@index([user_id])
   @@map("volunteers")
 }
+
+// Shop settings the team edits in the dashboard (WhatsApp number, payment details). One row per key.
+model Setting {
+  key        String   @id
+  value      Json
+  updated_at DateTime @default(now()) @updatedAt
+
+  @@map("settings")
+}

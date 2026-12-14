@@ -8,6 +8,7 @@ import { fail } from "../lib/AppError.js";
 import { photoUrl } from "../lib/jwt.js";
 import { asDate, clean, pkToday } from "../lib/util.js";
 import { requireAdmin, requireAuth } from "../middleware/auth.js";
+import { saveShopSettings } from "../lib/settings.js";
 
 export const adminRouter = Router();
 adminRouter.use(requireAuth, requireAdmin);
@@ -151,3 +152,6 @@ adminRouter.post("/reset-password", async (req, res) => {
   await prisma.user.update({ where: { id: user!.id }, data: { password_hash: await bcrypt.hash(temp, 10) } });
   res.json({ password: temp });
 });
+
+// ---------- shop settings: WhatsApp number and payment details ----------
+adminRouter.put("/settings", async (req, res) => res.json(await saveShopSettings(req.body)));

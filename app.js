@@ -80,6 +80,8 @@
   async function loadCatalog(into = S) {
     const d = await api("/catalog");
     into.products = d.products.map(mapProduct); into.events = d.events.map(mapEvent);
+    // WhatsApp number and payment details come from the team's Settings tab (data.js only has fallbacks).
+    if (d.settings) { CFG.whatsapp = d.settings.whatsapp; CFG.payments = d.settings.payments; }
   }
   async function loadMine() {
     const d = await api("/me"), prof = d.profile;
@@ -705,7 +707,7 @@
 
   function drawAdmin(root) {
     const open = { reports: A.reports.filter(r => r.status === "Reported").length, pickups: A.pickups.filter(p => ["Requested", "Confirmed", "On the way"].includes(p.status)).length, orders: A.orders.filter(o => o.status !== "Delivered" && o.status !== "Cancelled").length, events: A.invites.filter(i => i.status === "Pending").length, team: A.team.filter(t => t.status === "Pending").length, payments: A.bookings.filter(b => b.status === "Payment pending").length };
-    const tabs = [["overview", "Overview"], ["reports", "Reports"], ["pickups", "Pickups"], ["orders", "Orders"], ["payments", "Payments"], ["events", "Events"], ["team", "Team"], ["products", "Products"]];
+    const tabs = [["overview", "Overview"], ["reports", "Reports"], ["pickups", "Pickups"], ["orders", "Orders"], ["payments", "Payments"], ["events", "Events"], ["team", "Team"], ["products", "Products"], ["settings", "Settings"]];
     root.innerHTML = `${adminHead("Re-Plxst admin", true)}
       <div class="adtabs">${tabs.map(([k, t]) => `<button class="chip ${adTab === k ? "on" : ""}" data-t="${k}">${t}${open[k] ? ` <span class="badge" style="position:static">${open[k]}</span>` : ""}</button>`).join("")}</div>
       <div id="ad"></div>`;
@@ -715,6 +717,39 @@
     const sel = (id, flow, cur, extra = []) => `<select class="input" data-status="${id}" style="padding:9px 10px;font-size:14px;width:auto">${flow.concat(extra).map(s => `<option ${s === cur ? "selected" : ""}>${s}</option>`).join("")}</select>`;
     const setStatus = (table, msg) => $$("[data-status]", ad).forEach(s => s.onchange = () => adminDo(root, null, () => adm(`/admin/${table}/${s.dataset.status}/status`, { method: "PATCH", body: { status: s.value } }), msg));
 
+    if (adTab === "settings") {
+      const P = CFG.payments || {}, J = P.jazzcash || {}, E = P.easypaisa || {}, B = P.bank || {};
+      const local = n => (String(n || "").startsWith("92") ? "0" + String(n).slice(2) : String(n || ""));
+      const row = (id, label, val, ph, hint = "", extra = "") => field(id, label, inp(id, val, "text", ph, 'autocomplete="off" ' + extra), "", hint);
+      ad.innerHTML = `<form class="form" id="sf" novalidate style="padding-top:8px">
+        <div class="section-title">WhatsApp</div>
+        ${field("swa", "WhatsApp number for orders and messages", inp("swa", local(CFG.whatsapp), "tel", "0300 1234567", 'autocomplete="off"'), "Enter a valid WhatsApp number", "Customers send their orders and questions here.")}
+        <div class="section-title mt16">JazzCash</div>
+        ${row("sjn", "JazzCash number", J.number || "", "0300 1234567", "Leave empty if you don't use JazzCash.")}
+        ${row("sjname", "Account name", J.name || "", "Name on the JazzCash account")}
+        <div class="section-title mt16">Easypaisa</div>
+        ${row("sen", "Easypaisa number", E.number || "", "0300 1234567", "Leave empty if you don't use Easypaisa.")}
+        ${row("sename", "Account name", E.name || "", "Name on the Easypaisa account")}
+        <div class="section-title mt16">Bank account (optional)</div>
+        ${row("sbank", "Bank", B.bank || "", "e.g. Meezan Bank")}
+        ${row("stitle", "Account title", B.title || "", "e.g. Re-Plxst")}
+        ${field("siban", "IBAN", inp("siban", B.iban || "", "text", "PK00XXXX0000000000000000", 'autocomplete="off" autocapitalize="characters"'), "Enter a valid IBAN (PK + 22 characters) or leave it empty")}
+        <div class="notice small" style="margin-bottom:14px">Customers see these details when they book a paid workshop. Changes show in the app straight away.</div>
+        <button class="btn primary" type="submit">Save settings</button></form>`;
+      const sf = $("#sf", ad); liveClear(sf);
+      sf.onsubmit = e => {
+        e.preventDefault();
+        const digits = v => v.replace(/\D/g, "");
+        if (!validate(sf, { swa: v => /^(0|92)?3\d{9}$/.test(digits(v)) || /^\d{10,15}$/.test(digits(v)), siban: v => !v.trim() || /^PK\d{2}[A-Z0-9]{20}$/i.test(v.replace(/\s/g, "")) })) return;
+        const v = id => $("#" + id, ad).value.trim();
+        const body = { whatsapp: v("swa"), payments: { jazzcash: { number: v("sjn"), name: v("sjname") }, easypaisa: { number: v("sen"), name: v("sename") }, bank: { bank: v("sbank"), title: v("stitle"), iban: v("siban") } } };
+        adminDo(root, sf.querySelector('[type="submit"]'), async () => {
+          const saved = await adm("/admin/settings", { method: "PUT", body });
+          CFG.whatsapp = saved.whatsapp; CFG.payments = saved.payments;
+        }, "Settings saved");
+      };
+      return;
+    }
     if (adTab === "overview") {
       const kg = A.pickups.filter(p => p.status === "Collected").reduce((a, p) => a + (p.kg || 0), 0);
       const rev = A.orders.filter(o => o.status !== "Cancelled").reduce((a, o) => a + o.total, 0);

@@ -7,9 +7,9 @@ window.REPLXST_CONFIG = {
   // After you put the API online (Render), replace "" with its address, e.g. "https://replxst-api.onrender.com".
   apiUrl: ["localhost", "127.0.0.1"].includes(location.hostname) ? "http://localhost:4100" : "https://replxst-api.onrender.com",
 
-  whatsapp: "923000000000",         // replace with your WhatsApp Business number (country code, no +)
+  whatsapp: "923000000000",         // fallback; set the real number in Team dashboard → Settings
 
-  // Where customers pay for paid workshops. Replace with YOUR real details. Leave a number empty ("") to hide that option.
+  // Fallbacks only: the team changes the WhatsApp number and payment details in Team dashboard → Settings.
   payments: {
     jazzcash:  { number: "0300 0000000", name: "Re-Plxst" },
     easypaisa: { number: "0300 0000000", name: "Re-Plxst" },
