@@ -1,0 +1,25 @@
+# Render Blueprint for the Re-Plxst API (free plan).
+services:
+  - type: web
+    name: replxst-api
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: backend
+    buildCommand: npm ci && npx prisma generate && npx prisma migrate deploy && npm run db:seed && npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: JWT_SECRET
+        generateValue: true          # Render makes a long random secret itself
+      - key: DATABASE_URL
+        sync: false                  # paste the Neon connection string in Render (keep it secret)
+      - key: ALLOWED_ORIGINS
+        value: https://replxst.netlify.app
+      - key: ADMIN_EMAIL
+        sync: false                  # your first team login email
+      - key: ADMIN_PASSWORD
+        sync: false                  # its password (10+ characters). Only used if that login doesn't exist yet.

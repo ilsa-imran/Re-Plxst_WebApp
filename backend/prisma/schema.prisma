@@ -1,0 +1,203 @@
+// Re-Plxst database (PostgreSQL), same setup as the cafeteria project: Prisma + Express.
+// Field names match what the web app expects (snake_case).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  CUSTOMER
+  ADMIN
+}
+
+model User {
+  id              String   @id @default(uuid()) @db.Uuid
+  email           String   @unique
+  password_hash   String
+  role            Role     @default(CUSTOMER)
+  name            String   @default("") @db.VarChar(100)
+  phone           String   @default("") @db.VarChar(20)
+  area            String   @default("") @db.VarChar(120)
+  address         String   @default("") @db.VarChar(300)
+  stamps_earned   Int      @default(0)
+  stamps_used     Int      @default(0)
+  rewards_claimed Int      @default(0)
+  created_at      DateTime @default(now())
+
+  photos     Photo[]
+  reports    Report[]
+  pickups    Pickup[]
+  orders     Order[]
+  bookings   Booking[]
+  invites    Invite[]
+  volunteers Volunteer[]
+
+  @@map("users")
+}
+
+// Uploaded pictures (spot reports, pickup items, payment receipts), kept privately in the database.
+model Photo {
+  id         String   @id @default(uuid()) @db.Uuid
+  user_id    String   @db.Uuid
+  user       User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  mime       String
+  data       Bytes
+  created_at DateTime @default(now())
+
+  @@index([user_id])
+  @@map("photos")
+}
+
+model Product {
+  id          String  @id @default(uuid())
+  name        String
+  cat         String
+  price       Int
+  color       String  @default("#C4E6CB")
+  icon        String  @default("gift")
+  description String  @default("")
+  custom      Boolean @default(false)
+  stock       Int     @default(0)
+  sort        Int     @default(0)
+
+  @@map("products")
+}
+
+model Event {
+  id          String    @id @default(uuid())
+  type        String    @default("Workshop")
+  title       String
+  place       String
+  date        DateTime  @db.Date
+  time        String    @default("")
+  price       Int       @default(0)
+  seats       Int       @default(0)
+  booked      Int       @default(0)
+  description String    @default("")
+  bookings    Booking[]
+
+  @@map("events")
+}
+
+model Report {
+  id         String   @id @default(uuid()) @db.Uuid
+  user_id    String   @db.Uuid
+  user       User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  photo_path String?
+  lat        Float?
+  lng        Float?
+  area       String
+  note       String   @default("")
+  status     String   @default("Reported")
+  created_at DateTime @default(now())
+
+  @@index([user_id])
+  @@map("reports")
+}
+
+model Pickup {
+  id         String   @id @default(uuid()) @db.Uuid
+  user_id    String   @db.Uuid
+  user       User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  items      String[]
+  weight     String
+  photo_path String?
+  name       String
+  phone      String
+  address    String
+  date       DateTime @db.Date
+  slot       String
+  status     String   @default("Requested")
+  kg         Decimal? @db.Decimal(6, 1)
+  created_at DateTime @default(now())
+
+  @@index([user_id])
+  @@map("pickups")
+}
+
+model Order {
+  id         String   @id @default(uuid()) @db.Uuid
+  user_id    String   @db.Uuid
+  user       User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  items      Json
+  sub        Int
+  disc       Int
+  delivery   Int
+  total      Int
+  name       String
+  phone      String
+  address    String
+  pay        String
+  status     String   @default("Placed")
+  created_at DateTime @default(now())
+
+  @@index([user_id])
+  @@map("orders")
+}
+
+model Booking {
+  id          String   @id @default(uuid()) @db.Uuid
+  user_id     String   @db.Uuid
+  user        User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  event_id    String?
+  event       Event?   @relation(fields: [event_id], references: [id], onDelete: SetNull)
+  title       String
+  place       String
+  date        DateTime @db.Date
+  seats       Int
+  name        String
+  phone       String
+  // Paid workshops start as "Payment pending" until the team checks the payment.
+  status      String   @default("Booked")
+  amount      Int      @default(0)
+  pay_method  String?
+  txn_id      String?
+  proof_path  String?
+  proof_hash  String?
+  review_note String   @default("")
+  created_at  DateTime @default(now())
+
+  @@index([user_id])
+  @@index([event_id])
+  @@index([txn_id])
+  @@index([proof_hash])
+  @@map("bookings")
+}
+
+model Invite {
+  id         String   @id @default(uuid()) @db.Uuid
+  user_id    String   @db.Uuid
+  user       User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  school     String
+  contact    String
+  phone      String
+  students   Int
+  date       DateTime @db.Date
+  status     String   @default("Pending")
+  created_at DateTime @default(now())
+
+  @@index([user_id])
+  @@map("invites")
+}
+
+model Volunteer {
+  id         String   @id @default(uuid()) @db.Uuid
+  user_id    String   @db.Uuid
+  user       User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  roles      String[]
+  days       String[]
+  name       String
+  phone      String
+  area       String
+  why        String   @default("")
+  status     String   @default("Pending")
+  created_at DateTime @default(now())
+
+  @@index([user_id])
+  @@map("volunteers")
+}

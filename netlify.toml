@@ -1,0 +1,4 @@
+# Netlify publishes only the website files (not the backend folder or the guides).
+[build]
+  command = "rm -rf site && mkdir site && cp -r index.html app.js data.js styles.css assets site/"
+  publish = "site"
