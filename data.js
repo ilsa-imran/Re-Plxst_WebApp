@@ -5,7 +5,7 @@ window.REPLXST_CONFIG = {
 
   // Address of the Re-Plxst API (the backend folder). On this computer it runs at localhost:4100.
   // After you put the API online (Render), replace "" with its address, e.g. "https://replxst-api.onrender.com".
-  apiUrl: ["localhost", "127.0.0.1"].includes(location.hostname) ? "http://localhost:4100" : "",
+  apiUrl: ["localhost", "127.0.0.1"].includes(location.hostname) ? "http://localhost:4100" : "https://replxst-api.onrender.com",
 
   whatsapp: "923000000000",         // replace with your WhatsApp Business number (country code, no +)
 
