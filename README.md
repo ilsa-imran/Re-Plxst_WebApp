@@ -14,7 +14,7 @@
 | Workshops and events | See workshops and stalls (Dachi, campus), book seats, invite rePlxst to a school |
 | Join the team | Volunteer or student-ambassador sign-up |
 | Profile and points | Stamps (1 kg = 1 stamp), claim a free keychain at 5 stamps, save details |
-| Team dashboard ("Team login") | Sign in with a team email and password. Overview and map of reports; update reports, pickups (enter kg to award stamps), orders, invitations, volunteers; approve or reject workshop payments; add and delete events and products; edit prices and stock; make a temporary password for a customer who forgot theirs |
+| Team dashboard ("Team login") | Sign in with a team email and password. Overview and map of reports; update reports, pickups (enter kg to award stamps), orders, invitations, volunteers; approve or reject workshop payments; record artworks made from given items, see which givers are owed their share and mark them paid; add and delete events and products; edit prices and stock; make a temporary password for a customer who forgot theirs |
 
 ## How it's built
 

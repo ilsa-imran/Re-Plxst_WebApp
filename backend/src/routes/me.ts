@@ -30,21 +30,24 @@ const withPhoto = <T extends { photo_path?: string | null; proof_path?: string |
 // ---------- everything for "My requests" and the profile ----------
 meRouter.get("/", async (req, res) => {
   const uid = req.user!.id, mine = { where: { user_id: uid }, orderBy: { created_at: "asc" as const } };
-  const [user, reports, pickups, orders, bookings, invites, volunteers] = await Promise.all([
+  const [user, reports, pickups, orders, bookings, invites, volunteers, artworks] = await Promise.all([
     prisma.user.findUniqueOrThrow({ where: { id: uid } }),
     prisma.report.findMany(mine), prisma.pickup.findMany(mine), prisma.order.findMany(mine),
     prisma.booking.findMany(mine), prisma.invite.findMany(mine), prisma.volunteer.findMany(mine),
+    // The giver sees the sale and their share, never who bought it.
+    prisma.artwork.findMany({ ...mine, omit: { order_id: true, user_id: true } }),
   ]);
   res.json({
     profile: clean({ ...user, role: undefined }),
     reports: reports.map(withPhoto), pickups: pickups.map(withPhoto), orders: clean(orders),
-    bookings: clean(bookings), invites: clean(invites), volunteers: clean(volunteers),
+    bookings: clean(bookings), invites: clean(invites), volunteers: clean(volunteers), artworks: clean(artworks),
   });
 });
 
 const profileBody = z.object({
   name: z.string().trim().max(100), phone: z.string().trim().max(20),
   area: z.string().trim().max(120), address: z.string().trim().max(300),
+  payout_method: z.enum(["JazzCash", "Easypaisa", "Bank transfer", "Cash"]), payout_number: z.string().trim().max(40), payout_name: z.string().trim().max(100),
 }).partial();
 
 meRouter.patch("/", async (req, res) => {
@@ -67,6 +70,7 @@ meRouter.post("/reports", async (req, res) => {
 const pickupBody = z.object({
   items: shortList, weight: z.string().trim().min(1, "Choose the weight.").max(40), photo_path: z.string().nullable().optional(),
   name, phone, address: z.string().trim().min(6, "Enter your address.").max(300), date: ymd, slot: z.string().trim().min(1, "Choose a time.").max(40),
+  keep: z.boolean().default(false),
 });
 meRouter.post("/pickups", async (req, res) => {
   const b = pickupBody.parse(req.body), uid = req.user!.id;
@@ -114,7 +118,10 @@ meRouter.post("/orders", async (req, res) => {
     const disc = b.use_stamp ? Math.round(sub * 0.1) : 0;
     const delivery = sub > 0 && sub - disc < 2000 ? 150 : 0;
     await tx.user.update({ where: { id: uid }, data: { name: b.name, phone: b.phone, address: b.address } });
-    return tx.order.create({ data: { user_id: uid, items: lines, sub, disc, delivery, total: sub - disc + delivery, name: b.name, phone: b.phone, address: b.address, pay: b.pay } });
+    const made = await tx.order.create({ data: { user_id: uid, items: lines, sub, disc, delivery, total: sub - disc + delivery, name: b.name, phone: b.phone, address: b.address, pay: b.pay } });
+    // If one of these is an artwork made from something a person gave, remember which order it's in.
+    await tx.artwork.updateMany({ where: { product_id: { in: b.items.filter(i => !i.reward).map(i => i.id) }, status: "For sale", order_id: null }, data: { order_id: made.id } });
+    return made;
   });
   res.status(201).json(clean(order));
 });

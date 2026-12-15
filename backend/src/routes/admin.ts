@@ -9,22 +9,26 @@ import { photoUrl } from "../lib/jwt.js";
 import { asDate, clean, pkToday } from "../lib/util.js";
 import { requireAdmin, requireAuth } from "../middleware/auth.js";
 import { saveShopSettings } from "../lib/settings.js";
+import { releaseOrder, sellFromOrder } from "../lib/artworks.js";
+import { artworksRouter } from "./artworks.js";
 
 export const adminRouter = Router();
 adminRouter.use(requireAuth, requireAdmin);
+adminRouter.use("/artworks", artworksRouter);
 
 const withPhoto = <T extends { photo_path?: string | null; proof_path?: string | null }>(r: T) =>
   ({ ...clean(r), photo_url: photoUrl(r.photo_path ?? r.proof_path) });
 
 adminRouter.get("/all", async (_req, res) => {
   const byDate = { orderBy: { created_at: "asc" as const } };
-  const [reports, pickups, orders, bookings, invites, volunteers] = await Promise.all([
+  const [reports, pickups, orders, bookings, invites, volunteers, artworks] = await Promise.all([
     prisma.report.findMany(byDate), prisma.pickup.findMany(byDate), prisma.order.findMany(byDate),
     prisma.booking.findMany(byDate), prisma.invite.findMany(byDate), prisma.volunteer.findMany(byDate),
+    prisma.artwork.findMany({ ...byDate, include: { user: { select: { email: true, payout_method: true, payout_number: true, payout_name: true } } } }),
   ]);
   res.json({
     reports: reports.map(withPhoto), pickups: pickups.map(withPhoto), orders: clean(orders),
-    bookings: bookings.map(withPhoto), invites: clean(invites), volunteers: clean(volunteers),
+    bookings: bookings.map(withPhoto), invites: clean(invites), volunteers: clean(volunteers), artworks: clean(artworks),
   });
 });
 
@@ -51,6 +55,9 @@ adminRouter.patch("/:table/:id/status", async (req, res) => {
       if (!o) fail("Order not found.", 404);
       if (o!.status === "Cancelled") fail("This order was cancelled and can't be changed.");
       await tx.order.update({ where: { id }, data: { status } });
+      // Delivered = the money is in, so the giver's share is due. Any other status takes the sale back.
+      if (status === "Delivered") await sellFromOrder(tx, o!);
+      else await releaseOrder(tx, id, status === "Cancelled");
       if (status === "Cancelled") {
         // Put the items back in stock and give back any stamps the customer spent.
         let stamps = o!.disc > 0 ? 1 : 0, rewards = 0;
@@ -114,13 +121,23 @@ const productBody = z.object({
 adminRouter.post("/products", async (req, res) => res.status(201).json(clean(await prisma.product.create({ data: productBody.parse(req.body) }))));
 adminRouter.patch("/products/:id", async (req, res) => {
   const data = z.object({ price: z.number().int().min(0).max(1_000_000), stock: z.number().int().min(0).max(100_000) }).partial().parse(req.body);
+  const art = await prisma.artwork.findUnique({ where: { product_id: req.params.id } });
+  // An artwork from a giver is one of a kind: more stock would mean sales we can't link to them.
+  if (art && data.stock) {
+    if (data.stock > 1) fail("This is a one-of-a-kind artwork, so it can only have 1 in stock.");
+    if (art.status !== "For sale" || art.order_id) fail("This artwork is already sold or in an order.");
+  }
   const n = await prisma.product.updateMany({ where: { id: req.params.id }, data });
+  if (art && data.price) await prisma.artwork.updateMany({ where: { id: art.id, status: "For sale" }, data: { price: data.price } });
   if (!n.count) fail("Product not found.", 404);
   res.json({ ok: true });
 });
 adminRouter.delete("/products/:id", async (req, res) => {
   // Past orders keep their own copy of names and prices, so deleting is safe.
-  await prisma.product.deleteMany({ where: { id: req.params.id } });
+  await prisma.$transaction([
+    prisma.artwork.updateMany({ where: { product_id: req.params.id }, data: { product_id: null } }),
+    prisma.product.deleteMany({ where: { id: req.params.id } }),
+  ]);
   res.json({ ok: true });
 });
 

@@ -16,6 +16,7 @@ window.REPLXST_CONFIG = {
     bank:      { bank: "", title: "", iban: "" }      // e.g. bank: "Meezan Bank", title: "Re-Plxst", iban: "PK00MEZN0000000000000000"
   },
   freePickupKm: 5,
+  giverShare: 50,                   // % of the sale that goes to the person who gave the item
   stampsForReward: 5,               // must match STAMPS_FOR_REWARD in backend/src/routes/me.ts
   karachi: [24.8607, 67.0011]
 };
@@ -23,11 +24,16 @@ window.REPLXST_CONFIG = {
 // Choices shown in the forms
 window.REPLXST_SEED = {
   accepted: [
-    { id: "caps", label: "Bottle caps" },
+    { id: "plates", label: "Plates and mugs" },
+    { id: "watches", label: "Watches and jewellery" },
+    { id: "clothes", label: "Clothes and fabric" },
+    { id: "wood", label: "Wood and frames" },
+    { id: "books", label: "Books and paper" },
     { id: "bottles", label: "Bottles and containers" },
+    { id: "caps", label: "Bottle caps" },
     { id: "tubs", label: "Food tubs and lids" },
     { id: "bags", label: "Bags and wrappers" },
-    { id: "other", label: "Other pre-loved items" }
+    { id: "other", label: "Something else" }
   ],
   notAccepted: ["PVC pipes or wrappers", "Dirty or oily items", "Styrofoam"],
   timeSlots: ["9 am – 12 pm", "12 pm – 3 pm", "3 pm – 6 pm"],

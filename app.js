@@ -10,10 +10,10 @@
   const S = {
     uid: null, email: "", user: { name: "", phone: "", area: "", address: "" },
     stampsEarned: 0, stampsUsed: 0, rewardsClaimed: 0,
-    reports: [], pickups: [], orders: [], bookings: [], invites: [], team: [],
+    reports: [], pickups: [], orders: [], bookings: [], invites: [], team: [], artworks: [], payout: { method: "", number: "", name: "" },
     products: [], events: [], cart: [], cartUseStamp: false
   };
-  const A = { on: false, reports: [], pickups: [], orders: [], bookings: [], invites: [], team: [], products: [], events: [] };
+  const A = { on: false, reports: [], pickups: [], orders: [], bookings: [], invites: [], team: [], artworks: [], products: [], events: [] };
   try { const c = JSON.parse(localStorage.getItem(CART_KEY) || "{}"); if (Array.isArray(c.cart)) S.cart = c.cart; S.cartUseStamp = !!c.useStamp; } catch (e) { /* empty cart */ }
   function save() { // saves the cart on this device
     try { localStorage.setItem(CART_KEY, JSON.stringify({ cart: S.cart, useStamp: S.cartUseStamp })); } catch (e) { /* ignore */ }
@@ -71,11 +71,12 @@
   const mapProduct = p => ({ id: p.id, name: p.name, cat: p.cat, price: p.price, color: p.color, icon: p.icon, desc: p.description, custom: p.custom, stock: p.stock });
   const mapEvent = e => ({ id: e.id, type: e.type, title: e.title, place: e.place, date: e.date, time: e.time, price: e.price, seats: e.seats, booked: e.booked, desc: e.description });
   const mapReport = r => ({ id: r.id, photoPath: r.photo_path, photo: photoOf(r.photo_url), lat: r.lat, lng: r.lng, area: r.area, note: r.note, status: r.status, created: r.created_at });
-  const mapPickup = p => ({ id: p.id, items: p.items, weight: p.weight, photoPath: p.photo_path, photo: photoOf(p.photo_url), name: p.name, phone: p.phone, address: p.address, date: p.date, slot: p.slot, status: p.status, kg: p.kg === null ? null : Number(p.kg), created: p.created_at });
+  const mapPickup = p => ({ id: p.id, items: p.items, weight: p.weight, photoPath: p.photo_path, photo: photoOf(p.photo_url), name: p.name, phone: p.phone, address: p.address, date: p.date, slot: p.slot, status: p.status, kg: p.kg === null ? null : Number(p.kg), keep: !!p.keep, created: p.created_at });
   const mapOrder = o => ({ id: o.id, items: o.items || [], sub: o.sub, disc: o.disc, delivery: o.delivery, total: o.total, name: o.name, phone: o.phone, address: o.address, pay: o.pay, status: o.status, created: o.created_at });
   const mapBooking = b => ({ id: b.id, eventId: b.event_id, title: b.title, place: b.place, date: b.date, seats: b.seats, name: b.name, phone: b.phone, status: b.status, amount: b.amount, method: b.pay_method, txn: b.txn_id, photoPath: b.proof_path, photo: photoOf(b.photo_url), note: b.review_note, created: b.created_at });
   const mapInvite = i => ({ id: i.id, school: i.school, contact: i.contact, phone: i.phone, students: i.students, date: i.date, status: i.status, created: i.created_at });
   const mapVolunteer = t => ({ id: t.id, roles: t.roles, days: t.days, name: t.name, phone: t.phone, area: t.area, why: t.why, status: t.status, created: t.created_at });
+  const mapArtwork = a => ({ id: a.id, pickupId: a.pickup_id, title: a.title, from: a.made_from, keep: !!a.keep, status: a.status, price: a.price, productId: a.product_id, orderId: a.order_id, giver: a.giver_name, phone: a.giver_phone, share: a.share, sold: a.sold_price || 0, soldAt: a.sold_at, due: a.giver_amount || 0, paidAt: a.paid_at, paidBy: a.paid_method || "", ref: a.paid_ref || "", created: a.created_at, payTo: { method: (a.user || {}).payout_method || "", number: (a.user || {}).payout_number || "", name: (a.user || {}).payout_name || "" } });
 
   async function loadCatalog(into = S) {
     const d = await api("/catalog");
@@ -90,6 +91,7 @@
     S.stampsEarned = prof.stamps_earned; S.stampsUsed = prof.stamps_used; S.rewardsClaimed = prof.rewards_claimed;
     S.reports = d.reports.map(mapReport); S.pickups = d.pickups.map(mapPickup); S.orders = d.orders.map(mapOrder);
     S.bookings = d.bookings.map(mapBooking); S.invites = d.invites.map(mapInvite); S.team = d.volunteers.map(mapVolunteer);
+    S.artworks = (d.artworks || []).map(mapArtwork); S.payout = { method: prof.payout_method || "", number: prof.payout_number || "", name: prof.payout_name || "" };
   }
   async function loadAdmin() {
     let d;
@@ -98,6 +100,7 @@
     await loadCatalog(A);
     A.reports = d.reports.map(mapReport); A.pickups = d.pickups.map(mapPickup); A.orders = d.orders.map(mapOrder);
     A.bookings = d.bookings.map(mapBooking); A.invites = d.invites.map(mapInvite); A.team = d.volunteers.map(mapVolunteer);
+    A.artworks = (d.artworks || []).map(mapArtwork);
   }
   function saveProfile(fields) {
     Object.assign(S.user, fields);
@@ -161,7 +164,7 @@
   const PICKUP_FLOW = ["Requested", "Confirmed", "On the way", "Collected"];
   const ORDER_FLOW = ["Placed", "Confirmed", "Delivered"];
   function pill(status) {
-    const map = { Reported: "orange", Requested: "orange", Placed: "orange", Pending: "orange", Verified: "green", Confirmed: "green", "On the way": "green", "Payment pending": "orange", Rejected: "red", Booked: "green", Cleared: "green", Collected: "green", Delivered: "green", Approved: "green", "Passed to city": "grey", Cancelled: "red", Declined: "red" };
+    const map = { "Being made": "orange", "To pay": "orange", Ordered: "orange", Ready: "green", "Handed over": "green", "For sale": "green", Sold: "green", Paid: "green", Reported: "orange", Requested: "orange", Placed: "orange", Pending: "orange", Verified: "green", Confirmed: "green", "On the way": "green", "Payment pending": "orange", Rejected: "red", Booked: "green", Cleared: "green", Collected: "green", Delivered: "green", Approved: "green", "Passed to city": "grey", Cancelled: "red", Declined: "red" };
     return `<span class="pill ${map[status] || "grey"}">${esc(status)}</span>`;
   }
   function timeline(flow, status) {
@@ -179,7 +182,7 @@
     return `<a class="iconbtn" href="#cart" aria-label="Cart">${ui("cart")}${n ? `<span class="badge">${n}</span>` : ""}</a>`;
   }
   function tabbar(route) {
-    const active = { home: "home", requests: "requests", shop: "shop", product: "shop", cart: "shop", profile: "profile" }[route] || "";
+    const active = { home: "home", requests: "requests", shop: "shop", product: "shop", cart: "shop", profile: "profile", earnings: "profile" }[route] || "";
     const open = S.pickups.filter(p => !["Collected", "Cancelled"].includes(p.status)).length + S.reports.filter(r => !r.demo && r.status === "Reported").length;
     const tabs = [["home", "Home", "home"], ["requests", "My requests", "list"], ["shop", "Shop", "bag"], ["profile", "Profile", "user"]];
     $("#tabbar").innerHTML = tabs.map(([r, t, i]) => `<a href="#${r}" class="${active === r ? "on" : ""}">${ui(i, 24)}${t}${r === "requests" && open ? `<span class="badge">${open}</span>` : ""}</a>`).join("");
@@ -204,6 +207,7 @@
     return ok;
   }
   const phoneOk = v => /^(\+?92|0)3\d{2}[- ]?\d{7}$/.test(v.replace(/\s/g, ""));
+  const waNum = v => String(v).replace(/\D/g, "").replace(/^0/, "92"); // 0300… → 92300… for WhatsApp links
   function liveClear(form) { form.addEventListener("input", e => { const f = e.target.closest(".field"); f && f.classList.remove("invalid"); }); }
   function chipGroup(name, opts, multi, selected = []) {
     return `<div class="chips" data-chips="${name}" data-multi="${multi ? 1 : 0}">${opts.map(o => { const v = typeof o === "string" ? o : o.id; const l = typeof o === "string" ? o : o.label; return `<button type="button" class="chip ${selected.includes(v) ? "on" : ""}" data-v="${esc(v)}">${selected.includes(v) ? ui("check", 16) : ""}${esc(l)}</button>`; }).join("")}</div>`;
@@ -263,8 +267,9 @@
     <div class="hello">Assalam o Alaikum${name ? ", " + esc(name) : ""} 👋</div>
     <div class="big-q">What would you like<br>to do today?</div>
     <div class="tiles">${tiles.map(([h, k, t, s, c]) => `<a class="tile ${c}" href="${h}" style="text-decoration:none;color:inherit"><div class="ibox">${icon(k, 32, "#fff", c === "em" ? TG : EM)}</div><div><b>${t}</b><small>${s}</small></div></a>`).join("")}</div>
+    <a class="givecard" href="#pickup"><span class="pct">${CFG.giverShare}%</span><span class="grow"><b>Don't throw it. Give it to us.</b><small>We turn it into upcycled art. Keep it, or get ${CFG.giverShare}% when it sells.</small></span><span aria-hidden="true">›</span></a>
     <a class="stampcard" href="#profile" style="display:block;text-decoration:none">
-      <div class="row"><b>Plastic-for-Points</b><span>${shown} / ${n}</span></div>
+      <div class="row"><b>Your stamps</b><span>${shown} / ${n}</span></div>
       <div class="stamps">${Array.from({ length: n }, (_, i) => `<span class="stamp ${i < shown ? "on" : ""}">${i < shown ? "♻" : i === n - 1 ? "🎁" : ""}</span>`).join("")}</div>
       <p>${left >= n ? "You've earned a free keychain! Tap to claim it." : `${n - left} more stamp${n - left === 1 ? "" : "s"} for a free keychain · 1 kg = 1 stamp`}</p>
     </a>
@@ -315,15 +320,18 @@
   };
 
   /* ----- request a pickup ----- */
+  const WISHES = [{ id: "sell", label: `Sell it, I get ${CFG.giverShare}%` }, { id: "keep", label: "Make it for me to keep" }];
   R.pickup = (root) => {
-    const draft = { photo: "" };
+    const draft = { photo: "" }, HINTS = { sell: `When a piece made from your items sells, ${CFG.giverShare}% of the sale is yours.`, keep: "We'll message you on WhatsApp about the design and any cost before we start." };
     const today = new Date(); const min = new Date(today.getTime() + 86400000).toISOString().slice(0, 10);
     root.innerHTML = `${pagebar("Request a pickup")}
     <form class="form" id="f" novalidate>
       <div class="notice" style="margin-bottom:16px">🚚 <b>Free pickup within ${CFG.freePickupKm} km</b> for 2 kg or more. Please rinse items and keep them dry. Every kg you give earns 1 stamp.</div>
+      <div class="notice green" style="margin-bottom:16px">🎨 <b>We turn your old items into upcycled art.</b> Keep it, or let us sell it and get ${CFG.giverShare}% of the sale. Follow it any time in Profile → My art and earnings.</div>
       ${field("items", "What are you giving?", chipGroup("items", SEED.accepted, true), "Choose at least one")}
       <div class="hint" style="margin:-8px 0 16px">We can't take: ${SEED.notAccepted.map(esc).join(", ")}.</div>
       ${field("weight", "Roughly how much?", chipGroup("weight", SEED.weights, false), "Choose an amount")}
+      ${field("wish", "What should we do with the art?", chipGroup("wish", WISHES, false), "Choose one", `<span id="wishhint">You can change your mind until it's finished. Just message us.</span>`)}
       ${photoField("photo", "Photo of your items", false)}
       ${field("name", "Your name", inp("name", S.user.name, "text", "Ilsa Imran", 'autocomplete="name"'), "Enter your name")}
       ${field("phone", "Phone (WhatsApp)", inp("phone", S.user.phone, "tel", "0300 1234567", 'autocomplete="tel"'), "Enter a valid Pakistani mobile number")}
@@ -333,11 +341,12 @@
       <button class="btn orange" type="submit">${ui("check", 20)} Book my pickup</button>
     </form>`;
     const form = $("#f", root); liveClear(form); wireChips(root); wirePhoto(root, "photo", draft);
+    $('[data-chips="wish"]', root).addEventListener("click", () => { const w = chipVals(root, "wish")[0]; if (w) $("#wishhint", root).textContent = HINTS[w]; });
     form.onsubmit = e => {
       e.preventDefault();
-      const ok = validate(form, { items: () => chipVals(root, "items").length > 0, weight: () => chipVals(root, "weight").length > 0, name: v => v.length > 1, phone: phoneOk, address: v => v.length > 5, date: v => v && v >= min, slot: () => chipVals(root, "slot").length > 0 });
+      const ok = validate(form, { items: () => chipVals(root, "items").length > 0, weight: () => chipVals(root, "weight").length > 0, wish: () => chipVals(root, "wish").length > 0, name: v => v.length > 1, phone: phoneOk, address: v => v.length > 5, date: v => v && v >= min, slot: () => chipVals(root, "slot").length > 0 });
       if (!ok) return;
-      const p = { items: chipVals(root, "items"), weight: chipVals(root, "weight")[0], name: $("#name", root).value.trim(), phone: $("#phone", root).value.trim(), address: $("#address", root).value.trim(), date: $("#date", root).value, slot: chipVals(root, "slot")[0] };
+      const p = { items: chipVals(root, "items"), weight: chipVals(root, "weight")[0], keep: chipVals(root, "wish")[0] === "keep", name: $("#name", root).value.trim(), phone: $("#phone", root).value.trim(), address: $("#address", root).value.trim(), date: $("#date", root).value, slot: chipVals(root, "slot")[0] };
       busy(form.querySelector('[type="submit"]'), async () => {
         p.photo_path = draft.photo ? await uploadPhoto(draft.photo) : null;
         await post("/me/pickups", p);
@@ -354,9 +363,10 @@
     const tabs = [["pickups", "Pickups", S.pickups], ["reports", "Reports", S.reports.filter(r => !r.demo)], ["orders", "Orders", S.orders], ["events", "Events", S.bookings.concat(S.invites)]];
     const body = () => {
       if (reqTab === "pickups") return S.pickups.length ? S.pickups.slice().reverse().map(p => `<div class="card"><div class="row-between"><b>${esc(p.weight)} · ${p.items.length} type${p.items.length > 1 ? "s" : ""}</b>${pill(p.status)}</div>
-        <div class="small muted mt8">${ui("calendar", 14)} ${fmtDate(p.date)} · ${esc(p.slot)}<br>${ui("pin", 14)} ${esc(p.address)}</div>
+        <div class="small muted mt8">${ui("calendar", 14)} ${fmtDate(p.date)} · ${esc(p.slot)}<br>${ui("pin", 14)} ${esc(p.address)}<br>🎨 ${p.keep ? "You're keeping the art" : `We sell the art, you get ${CFG.giverShare}%`}</div>
         ${p.status !== "Cancelled" ? timeline(PICKUP_FLOW, p.status) : ""}
         ${p.status === "Collected" ? `<div class="notice green mt12 small">Collected ${p.kg} kg · you earned ${stampsFor(p.kg)} stamp${stampsFor(p.kg) > 1 ? "s" : ""} ♻</div>` : ""}
+        ${S.artworks.filter(a => a.pickupId === p.id).map(a => `<a class="notice mt12 small" style="display:block;color:inherit;text-decoration:none" href="#earnings">🎨 Artwork: <b>${esc(a.title)}</b> · ${esc(artStatus(a))} ›</a>`).join("")}
         ${["Requested", "Confirmed"].includes(p.status) ? `<button class="btn danger sm mt12" data-cancel="${p.id}">Cancel pickup</button>` : ""}</div>`).join("") : emptyState("pickup", "No pickups yet", "Book a free pickup and we'll collect from your door.", "#pickup", "Request a pickup");
       if (reqTab === "reports") { const list = S.reports.filter(r => !r.demo); return list.length ? list.slice().reverse().map(r => `<div class="card"><div style="display:flex;gap:12px">${r.photo ? `<img class="thumb" src="${esc(r.photo)}" alt="">` : `<div class="thumb"></div>`}<div style="flex:1;min-width:0"><div class="row-between"><b>${esc(r.area)}</b>${pill(r.status)}</div><div class="small muted mt8">${ago(r.created)}${r.note ? " · " + esc(r.note) : ""}</div></div></div>${r.status === "Passed to city" ? `<div class="notice small mt12">This spot was too big for us, so we passed it to the city's waste board.</div>` : timeline(REPORT_FLOW, r.status)}</div>`).join("") : emptyState("report", "No reports yet", "Spotted a littered area? Send us a photo.", "#report", "Report a spot"); }
       if (reqTab === "orders") return S.orders.length ? S.orders.slice().reverse().map(o => `<div class="card"><div class="row-between"><b>Order #${o.id.slice(-5).toUpperCase()}</b>${pill(o.status)}</div><div class="small muted mt8">${o.items.map(i => `${i.qty} × ${esc(i.name)}`).join(", ")}</div><div class="row-between mt8"><span class="small muted">${fmtDate(o.created)} · ${esc(o.pay)}</span><b class="price">${pkr(o.total)}</b></div>${timeline(ORDER_FLOW, o.status)}</div>`).join("") : emptyState("shop", "No orders yet", "Browse upcycled gifts made in Karachi.", "#shop", "Go to the shop");
@@ -635,7 +645,7 @@
     root.innerHTML = `<header class="pagebar"><h1 style="padding-left:6px">Profile</h1><a class="iconbtn" href="#admin" aria-label="Admin">${ui("lock", 20)}</a></header>
       <div class="section" style="display:flex;align-items:center;gap:14px"><span class="avatar" style="width:64px;height:64px;font-size:22px">${esc(initials(S.user.name))}</span><div><b style="font-size:20px">${esc(S.user.name || "Welcome!")}</b><div class="small muted">${esc(S.user.phone || "Add your details below")}</div></div></div>
       <div class="section"><div class="stats"><div class="stat"><b>${collected} kg</b><small>given a new life</small></div><div class="stat tg"><b>${left}</b><small>stamps to use</small></div><div class="stat tg"><b>${S.reports.filter(r => !r.demo).length}</b><small>spots reported</small></div><div class="stat"><b>${S.orders.length}</b><small>orders</small></div></div></div>
-      <div class="stampcard"><div class="row"><b>Plastic-for-Points</b><span>${Math.min(left, n)} / ${n}</span></div>
+      <div class="stampcard"><div class="row"><b>Your stamps</b><span>${Math.min(left, n)} / ${n}</span></div>
         <div class="stamps">${Array.from({ length: n }, (_, i) => `<span class="stamp ${i < left ? "on" : ""}">${i < left ? "♻" : i === n - 1 ? "🎁" : ""}</span>`).join("")}</div>
         <p>1 kg of pre-loved items = 1 stamp. Use 1 stamp for 10% off, or ${n} for a free keychain.</p>
         <button class="btn white" id="claim" ${left < n ? "disabled" : ""}>${icon("gift", 20, EM, TG)} ${left < n ? `${n - left} more for a free keychain` : "Claim my free keychain"}</button></div>
@@ -645,7 +655,7 @@
         ${field("area", "Area", inp("area", S.user.area, "text", "Gulshan-e-Iqbal"), "")}
         ${field("address", "Default address", `<textarea class="input" id="address" placeholder="House, street, area">${esc(S.user.address)}</textarea>`, "")}
         <button class="btn primary" type="submit">Save details</button></form>
-      <div class="section"><a class="listitem" href="#events" style="text-decoration:none;color:inherit">${ibox("learn", EM)}<div class="grow"><b>Workshops and events</b><small>Learn and join our stalls</small></div>›</a><a class="listitem" href="#join" style="text-decoration:none;color:inherit">${ibox("team", TG)}<div class="grow"><b>Join the team</b><small>Volunteer with Re-Plxst</small></div>›</a></div>
+      <div class="section"><a class="listitem" href="#earnings" style="text-decoration:none;color:inherit">${ibox("art", TG)}<div class="grow"><b>My art and earnings</b><small>Made from your items: yours to keep, or ${CFG.giverShare}% of the sale</small></div>›</a><a class="listitem" href="#events" style="text-decoration:none;color:inherit">${ibox("learn", EM)}<div class="grow"><b>Workshops and events</b><small>Learn and join our stalls</small></div>›</a><a class="listitem" href="#join" style="text-decoration:none;color:inherit">${ibox("team", TG)}<div class="grow"><b>Join the team</b><small>Volunteer with Re-Plxst</small></div>›</a></div>
       <div class="section"><div class="card"><div class="small muted">Logged in as</div><b>${esc(S.email)}</b><p class="hint">Your pickups, orders and stamps are saved to your account, so you can log in on any phone.</p>
         <div class="btnrow mt12"><a class="btn outline sm" href="#newpassword">Change password</a><button class="btn outline sm" id="logout">Log out</button></div></div></div>`;
     $("#logout", root).onclick = e => confirmTap(e.currentTarget, "Tap again to log out", () => busy(e.currentTarget, logOut));
@@ -658,6 +668,36 @@
     $("#claim", root).onclick = () => { if (stampsLeft() < n) return; S.cart.push({ id: "p1", name: "Free bottle-cap keychain", price: 0, qty: 1, custom: "", reward: true }); save(); toast("Free keychain added to your cart 🎁"); go("#cart"); };
   };
 
+  /* ----- my earnings: what we made from this person's items, and their share ----- */
+  const PAYOUT = ["JazzCash", "Easypaisa", "Bank transfer", "Cash"];
+  const ART_FLOW = ["Being made", "For sale", "Sold", "Paid"], KEEP_FLOW = ["Being made", "Ready", "Handed over"];
+  const artStatus = a => a.paidAt ? "Paid" : a.status;
+  R.earnings = (root) => {
+    const sum = l => l.reduce((t, a) => t + a.due, 0), sold = S.artworks.filter(a => a.status === "Sold");
+    const P = S.payout, draft = P.method || "";
+    const card = a => `<div class="card"><div class="row-between"><b>${esc(a.title)}</b>${pill(artStatus(a))}</div>
+      <div class="small muted mt8">Made from ${esc(a.from)}${a.status === "For sale" && a.price ? ` · for sale at ${pkr(a.price)}` : ""}</div>${timeline(a.keep ? KEEP_FLOW : ART_FLOW, artStatus(a))}
+      ${a.keep ? `<div class="notice mt12 small">${a.status === "Handed over" ? "This one is yours. Enjoy it!" : a.status === "Ready" ? "It's ready! We'll message you on WhatsApp to get it to you." : "We're making this one for you to keep."}</div>` : ""}
+      ${a.status === "Sold" ? `<div class="notice green mt12 small">Sold for ${pkr(a.sold)}. Your ${a.share}% is <b>${pkr(a.due)}</b>. ${a.paidAt ? `Paid by ${esc(a.paidBy)} on ${fmtDate(a.paidAt)}${a.ref ? ` · TID ${esc(a.ref)}` : ""}.` : "We'll message you on WhatsApp to pay you."}</div>` : ""}</div>`;
+    root.innerHTML = `${pagebar("My art and earnings", "#profile")}
+      <div class="section"><div class="stats"><div class="stat tg"><b>${pkr(sum(sold.filter(a => !a.paidAt)))}</b><small>on its way to you</small></div><div class="stat"><b>${pkr(sum(sold.filter(a => a.paidAt)))}</b><small>paid to you</small></div></div></div>
+      <div class="section"><div class="section-title">Made from your items</div>${S.artworks.length ? S.artworks.slice().reverse().map(card).join("") : emptyState("art", "No artworks yet", `Give us something you'd throw away. If we make art from it, you can follow it here, and keep it or get ${CFG.giverShare}% when it sells.`, "#pickup", "Request a pickup")}</div>
+      <form class="form" id="f" novalidate><div class="section-title mt8">How should we pay you?</div>
+        ${field("pmethod", "Payment method", chipGroup("pmethod", PAYOUT, false, draft ? [draft] : []), "Choose one")}
+        <div id="acct">${field("pnumber", "Account number", inp("pnumber", P.number, "text", "0300 1234567", 'autocomplete="off" maxlength="40"'), "Enter the account number", "Your JazzCash or Easypaisa number, or your bank IBAN.")}
+        ${field("pname", "Name on the account", inp("pname", P.name, "text", "", 'autocomplete="off" maxlength="100"'), "Enter the name on the account")}</div>
+        <button class="btn primary" type="submit">Save payment details</button><p class="hint mt8">Only you and the Re-Plxst team can see this.</p></form>`;
+    const form = $("#f", root); liveClear(form); wireChips(root);
+    const method = () => chipVals(root, "pmethod")[0] || "", sync = () => { $("#acct", root).hidden = method() === "Cash"; };
+    $('[data-chips="pmethod"]', root).addEventListener("click", sync); sync();
+    form.onsubmit = e => {
+      e.preventDefault(); const cash = method() === "Cash";
+      if (!validate(form, { pmethod: () => !!method(), pnumber: v => cash || (method() === "Bank transfer" ? v.replace(/\s/g, "").length >= 8 : phoneOk(v)), pname: v => cash || v.length > 1 })) return;
+      const p = { method: method(), number: cash ? "" : $("#pnumber", root).value.trim(), name: cash ? "" : $("#pname", root).value.trim() };
+      busy(form.querySelector('[type="submit"]'), async () => { await api("/me", { method: "PATCH", body: { payout_method: p.method, payout_number: p.number, payout_name: p.name } }); S.payout = p; toast("Payment details saved"); });
+    };
+  };
+
   /* ----- success screen ----- */
   function done(root, title, text, href, cta, extra = "") {
     root.innerHTML = `<div class="success"><div class="ibox">${ui("check", 48, EM, 2.5)}</div><h2>${esc(title)}</h2><p>${esc(text)}</p>${extra ? extra + '<div class="mt12"></div>' : ""}<a class="btn ${extra ? "outline" : "primary"}" href="${href}">${cta}</a><a class="btn outline mt12" href="#home">Back to home</a></div>`;
@@ -666,6 +706,7 @@
 
   /* ================= ADMIN ================= */
   let adTab = "overview";
+  let artFor = ""; // pickup chosen with "Record an artwork" in the Pickups tab
   const adminHead = (title, lock) => `<div class="admin-head"><a class="iconbtn" href="#profile" aria-label="Back">${ui("back")}</a><h1>${title}</h1>${lock ? `<button class="iconbtn" id="lock" aria-label="Sign out">${ui("lock", 20)}</button>` : ""}</div>`;
 
   R.admin = async (root) => {
@@ -706,12 +747,13 @@
   }
 
   function drawAdmin(root) {
-    const open = { reports: A.reports.filter(r => r.status === "Reported").length, pickups: A.pickups.filter(p => ["Requested", "Confirmed", "On the way"].includes(p.status)).length, orders: A.orders.filter(o => o.status !== "Delivered" && o.status !== "Cancelled").length, events: A.invites.filter(i => i.status === "Pending").length, team: A.team.filter(t => t.status === "Pending").length, payments: A.bookings.filter(b => b.status === "Payment pending").length };
-    const tabs = [["overview", "Overview"], ["reports", "Reports"], ["pickups", "Pickups"], ["orders", "Orders"], ["payments", "Payments"], ["events", "Events"], ["team", "Team"], ["products", "Products"], ["settings", "Settings"]];
+    const open = { reports: A.reports.filter(r => r.status === "Reported").length, pickups: A.pickups.filter(p => ["Requested", "Confirmed", "On the way"].includes(p.status)).length, orders: A.orders.filter(o => o.status !== "Delivered" && o.status !== "Cancelled").length, events: A.invites.filter(i => i.status === "Pending").length, team: A.team.filter(t => t.status === "Pending").length, payments: A.bookings.filter(b => b.status === "Payment pending").length, givers: A.artworks.filter(a => a.status === "Sold" && !a.paidAt).length };
+    const tabs = [["overview", "Overview"], ["reports", "Reports"], ["pickups", "Pickups"], ["orders", "Orders"], ["givers", "Givers"], ["payments", "Payments"], ["events", "Events"], ["team", "Team"], ["products", "Products"], ["settings", "Settings"]];
     root.innerHTML = `${adminHead("Re-Plxst admin", true)}
       <div class="adtabs">${tabs.map(([k, t]) => `<button class="chip ${adTab === k ? "on" : ""}" data-t="${k}">${t}${open[k] ? ` <span class="badge" style="position:static">${open[k]}</span>` : ""}</button>`).join("")}</div>
       <div id="ad"></div>`;
     $$(".adtabs .chip", root).forEach(b => b.onclick = () => { adTab = b.dataset.t; drawAdmin(root); });
+    const tabsEl = $(".adtabs", root), onTab = $(".chip.on", tabsEl); tabsEl.scrollLeft = onTab.offsetLeft - tabsEl.offsetLeft - 60; // keep the open tab in view
     $("#lock", root).onclick = async () => { tok.clear("admin"); A.on = false; toast("Signed out"); go("#profile"); };
     const ad = $("#ad", root);
     const sel = (id, flow, cur, extra = []) => `<select class="input" data-status="${id}" style="padding:9px 10px;font-size:14px;width:auto">${flow.concat(extra).map(s => `<option ${s === cur ? "selected" : ""}>${s}</option>`).join("")}</select>`;
@@ -770,6 +812,69 @@
       else $("#amap", ad).outerHTML = `<div class="map-fallback">The map isn't available here. Use the Reports tab to see every spot.</div>`;
       return;
     }
+    if (adTab === "givers") {
+      const sold = A.artworks.filter(a => a.status === "Sold"), toPay = sold.filter(a => !a.paidAt), paid = sold.filter(a => a.paidAt).reverse();
+      const given = A.artworks.filter(a => a.status === "Handed over").reverse(), working = A.artworks.filter(a => !["Sold", "Handed over"].includes(a.status)).reverse(), sum = l => l.reduce((t, a) => t + a.due, 0);
+      const got = A.pickups.filter(p => p.status === "Collected").reverse(), used = new Set(A.artworks.map(a => a.pickupId));
+      const waiting = got.filter(p => !used.has(p.id)).length;
+      const who = a => `<dt>Given by</dt><dd><b>${esc(a.giver)}</b> · <a href="tel:${esc(a.phone)}">${esc(a.phone)}</a></dd><dt>Made from</dt><dd>${esc(a.from)}</dd>`;
+      const wa = (a, text) => `<a class="btn outline sm" target="_blank" rel="noopener" href="https://wa.me/${waNum(a.phone)}?text=${encodeURIComponent(text)}">${ui("whatsapp", 16)} Tell ${esc(a.giver.split(" ")[0])}</a>`;
+      const hi = a => `Assalam o Alaikum ${a.giver.split(" ")[0]}! This is Re-Plxst.`;
+      const payCard = a => `<div class="card"><div class="row-between"><b>${esc(a.title)}</b>${pill("To pay")}</div>
+        <dl class="kv">${who(a)}<dt>Sold for</dt><dd>${pkr(a.sold)} · ${fmtDate(a.soldAt)}${a.orderId ? ` · order #${a.orderId.slice(-5).toUpperCase()}` : ""}</dd><dt>Their ${a.share}%</dt><dd><b class="price">${pkr(a.due)}</b></dd><dt>Pay to</dt><dd>${a.payTo.method ? `${esc(a.payTo.method)}${a.payTo.number ? ` · <b style="user-select:all">${esc(a.payTo.number)}</b>` : ""}${a.payTo.name ? ` · ${esc(a.payTo.name)}` : ""}` : "Not added yet. Ask them on WhatsApp."}</dd></dl>
+        <div class="mt12">${chipGroup("pm-" + a.id, PAYOUT, false, a.payTo.method ? [a.payTo.method] : [])}</div>
+        <input class="input mt12" id="ref-${a.id}" placeholder="Transaction ID (optional)" maxlength="60" autocomplete="off" style="padding:9px 10px">
+        <div class="btnrow mt12"><button class="btn primary sm" data-paid="${a.id}">Mark as paid</button>${wa(a, `${hi(a)} Good news: "${a.title}", made from what you gave us (${a.from}), sold for ${pkr(a.sold)}. Your ${a.share}% is ${pkr(a.due)}. ${a.payTo.method ? `We'll send it by ${a.payTo.method}.` : "How should we send it: JazzCash, Easypaisa, bank transfer or cash?"}`)}</div>
+        ${a.orderId ? "" : `<button class="quietbtn mt12" data-undo="${a.id}">Not sold? Undo the sale</button>`}</div>`;
+      const workCard = a => { const o = a.orderId && A.orders.find(x => x.id === a.orderId); return `<div class="card"><div class="row-between"><b>${esc(a.title)}</b>${pill(o ? "Ordered" : a.status)}</div>
+        <dl class="kv">${who(a)}${a.price ? `<dt>Price</dt><dd>${pkr(a.price)}${a.productId ? " · in the shop" : ""}</dd>` : ""}</dl>
+        ${o ? `<div class="notice small mt12">Ordered by ${esc(o.name)}. When you mark the order as Delivered, ${esc(a.giver)}'s ${a.share}% shows under "To pay".</div>`
+          : a.keep ? `<div class="notice small mt12"><b>${esc(a.giver)} wants to keep this one.</b> ${a.status === "Ready" ? "It's ready to hand over." : "Agree the design and any cost with them, then make it."}</div><div class="btnrow mt12"><button class="btn primary sm" data-keepst="${a.id}" data-s="${a.status === "Ready" ? "Handed over" : "Ready"}">${a.status === "Ready" ? "Handed over" : "Mark as ready"}</button>${wa(a, a.status === "Ready" ? `${hi(a)} "${a.title}", made from what you gave us (${a.from}), is ready for you! When can we get it to you?` : `${hi(a)} We'd love to make "${a.title}" for you from what you gave us (${a.from}). Can we talk about the design?`)}</div>`
+          : a.status === "Being made" ? `<input class="input mt12" type="number" min="1" id="price-${a.id}" placeholder="Price in PKR" style="padding:9px 10px"><div class="btnrow mt12"><button class="btn primary sm" data-list="${a.id}" data-shop="1">Finished: add to shop</button><button class="btn outline sm" data-list="${a.id}" data-shop="0">Sell elsewhere</button></div>`
+          : `<div class="btnrow mt12"><input class="input" type="number" min="1" id="sold-${a.id}" value="${a.price || ""}" aria-label="Sold for (PKR)" style="padding:9px 10px"><button class="btn primary sm" data-sold="${a.id}">Sold for this</button></div><div class="hint mt8">For sales at a stall, on Instagram or WhatsApp. Shop orders are counted when you mark them Delivered.</div>`}
+        ${!o && ["Being made", "Ready"].includes(a.status) ? `<button class="quietbtn mt12" data-choice="${a.id}" data-keep="${a.keep ? 0 : 1}">Changed their mind? ${a.keep ? "Sell it instead" : "They want to keep it"}</button>` : ""}
+        ${o ? "" : `<button class="quietbtn mt12" data-delart="${a.id}">Delete this record</button>`}</div>`; };
+      const paidCard = a => `<div class="card"><div class="row-between"><b>${esc(a.title)}</b>${pill("Paid")}</div><dl class="kv">${who(a)}<dt>Sold for</dt><dd>${pkr(a.sold)}</dd><dt>Paid</dt><dd><b>${pkr(a.due)}</b> · ${esc(a.paidBy)} · ${fmtDate(a.paidAt)}${a.ref ? `<br>TID ${esc(a.ref)}` : ""}</dd></dl>
+        <div class="btnrow mt12">${wa(a, `${hi(a)} We've sent your ${pkr(a.due)} by ${a.paidBy} for "${a.title}".${a.ref ? ` Transaction ID: ${a.ref}.` : ""} Thank you for giving it to us!`)}</div><button class="quietbtn mt12" data-undo="${a.id}">Undo this payment</button></div>`;
+      const label = i => (SEED.accepted.find(x => x.id === i) || {}).label || i;
+      ad.innerHTML = `<div class="section"><div class="stats"><div class="stat tg"><b>${pkr(sum(toPay))}</b><small>to pay givers</small></div><div class="stat"><b>${pkr(sum(paid))}</b><small>paid to givers</small></div></div></div>
+        <div class="section"><button class="btn primary" id="addArt" type="button">${ui("plus", 20)} Record an artwork</button>${waiting ? `<p class="hint mt8">${waiting} collected pickup${waiting > 1 ? "s have" : " has"} no artwork yet.</p>` : ""}</div>
+        <form class="form" id="af" novalidate hidden><div class="section-title">New artwork</div>
+          ${field("apickup", "Who gave the item?", `<select class="input" id="apickup"><option value="">Someone without a pickup (e.g. at a stall)</option>${got.map(p => `<option value="${p.id}">${esc(p.name)} · ${fmtDate(p.date)} · ${p.items.map(i => esc(label(i))).join(", ")}${p.keep ? " · wants to keep it" : ""}${used.has(p.id) ? " (has an artwork)" : ""}</option>`).join("")}</select>`, "")}
+          <div id="byhand">${field("aname", "Giver's name", inp("aname", "", "text", "Full name", 'autocomplete="off"'), "Enter their name")}
+          ${field("aphone", "Giver's phone (WhatsApp)", inp("aphone", "", "tel", "0300 1234567", 'autocomplete="off"'), "Enter a valid Pakistani mobile number")}
+          ${field("aemail", "Their Re-Plxst account email (optional)", inp("aemail", "", "email", "", 'autocomplete="off"'), "Enter a valid email or leave it empty", "With it, they can follow the artwork in their own app.")}
+          ${field("awish", "What do they want?", chipGroup("awish", [{ id: "sell", label: `Sell it, ${CFG.giverShare}% to them` }, { id: "keep", label: "Keep the art" }], false), "Choose one")}</div>
+          ${field("afrom", "Made from", inp("afrom", "", "text", "e.g. two broken plates", 'maxlength="200"'), "Enter what they gave")}
+          ${field("atitle", "Artwork name", inp("atitle", "", "text", "e.g. Plate mosaic heart", 'maxlength="100"'), "Enter a name")}
+          <div class="btnrow"><button class="btn primary" type="submit">Save artwork</button><button class="btn outline" type="button" id="cancelArt">Cancel</button></div></form>
+        <div class="section"><div class="section-title">To pay (${toPay.length})</div>${toPay.map(payCard).join("") || '<p class="muted small">Nobody is waiting for money. When an artwork sells, the giver shows here.</p>'}</div>
+        <div class="section"><div class="section-title">In progress (${working.length})</div>${working.map(workCard).join("") || '<p class="muted small">No artworks yet. Tap "Record an artwork" above.</p>'}</div>
+        <div class="section"><div class="section-title">Paid (${paid.length})</div>${paid.map(paidCard).join("") || '<p class="muted small">Payments you make will show here.</p>'}</div>
+        ${given.length ? `<div class="section"><div class="section-title">Kept by the giver (${given.length})</div>${given.map(a => `<div class="card"><div class="row-between"><b>${esc(a.title)}</b>${pill(a.status)}</div><dl class="kv">${who(a)}</dl><button class="quietbtn mt12" data-undo="${a.id}">Not handed over? Undo</button></div>`).join("")}</div>` : ""}`;
+      wireChips(ad);
+      const af = $("#af", ad), addBtn = $("#addArt", ad), pk = $("#apickup", ad); liveClear(af);
+      pk.onchange = () => { $("#byhand", ad).hidden = !!pk.value; };
+      const openForm = id => { af.hidden = false; addBtn.hidden = true; pk.value = id || ""; pk.onchange(); };
+      addBtn.onclick = () => openForm();
+      $("#cancelArt", ad).onclick = () => { af.hidden = true; addBtn.hidden = false; };
+      if (artFor) { openForm(artFor); artFor = ""; af.scrollIntoView({ block: "center" }); }
+      const act = (path, body, method = "POST") => adm(`/admin/artworks${path}`, { method, body });
+      af.onsubmit = e => {
+        e.preventDefault(); const v = id => $("#" + id, ad).value.trim(), hand = !pk.value;
+        if (!validate(af, { aname: x => !hand || x.length > 1, aphone: x => !hand || phoneOk(x), aemail: x => !hand || !x || emailOk(x), awish: () => !hand || chipVals(ad, "awish").length > 0, afrom: x => x.length > 1, atitle: x => x.length > 2 })) return;
+        adminDo(root, af.querySelector('[type="submit"]'), () => act("", { title: v("atitle"), made_from: v("afrom"), ...(hand ? { giver_name: v("aname"), giver_phone: v("aphone"), giver_email: v("aemail"), keep: chipVals(ad, "awish")[0] === "keep" } : { pickup_id: pk.value }) }), "Artwork recorded");
+      };
+      const priceIn = id => { const n = Math.floor(+$("#" + id, ad).value); if (n > 0) return n; toast("Enter the price first"); return 0; };
+      $$("[data-list]", ad).forEach(b => b.onclick = () => { const price = priceIn("price-" + b.dataset.list), shop = b.dataset.shop === "1"; if (price) adminDo(root, b, async () => { await act(`/${b.dataset.list}/list`, { price, in_shop: shop }); await loadCatalog().catch(() => {}); }, shop ? "Added to the shop" : "Marked for sale"); });
+      $$("[data-sold]", ad).forEach(b => b.onclick = () => { const price = priceIn("sold-" + b.dataset.sold); if (price) confirmTap(b, "Tap again", () => adminDo(root, b, () => act(`/${b.dataset.sold}/sold`, { price }), `Sold · ${CFG.giverShare}% goes to the giver`)); });
+      $$("[data-paid]", ad).forEach(b => b.onclick = () => { const id = b.dataset.paid, method = chipVals(ad, "pm-" + id)[0]; if (!method) return toast("Choose how you paid first"); confirmTap(b, "Tap again to confirm", () => adminDo(root, b, () => act(`/${id}/paid`, { method, ref: $("#ref-" + id, ad).value.trim() }), "Payment recorded")); });
+      $$("[data-keepst]", ad).forEach(b => b.onclick = () => adminDo(root, b, () => act(`/${b.dataset.keepst}/keep-status`, { status: b.dataset.s }), b.dataset.s === "Ready" ? "Marked as ready" : "Handed over to the giver"));
+      $$("[data-choice]", ad).forEach(b => b.onclick = () => confirmTap(b, "Tap again to change", () => adminDo(root, b, () => act(`/${b.dataset.choice}/choice`, { keep: b.dataset.keep === "1" }), "Choice changed")));
+      $$("[data-undo]", ad).forEach(b => b.onclick = () => confirmTap(b, "Tap again to undo", () => adminDo(root, b, () => act(`/${b.dataset.undo}/undo`), "Undone")));
+      $$("[data-delart]", ad).forEach(b => b.onclick = () => confirmTap(b, "Tap again to delete", () => adminDo(root, b, async () => { await act(`/${b.dataset.delart}`, undefined, "DELETE"); await loadCatalog().catch(() => {}); }, "Record deleted")));
+      return;
+    }
     if (adTab === "reports") {
       ad.innerHTML = `<div class="section">${A.reports.length ? A.reports.slice().reverse().map(r => `<div class="card"><div style="display:flex;gap:12px">${r.photo ? `<a href="${esc(r.photo)}" target="_blank" rel="noopener"><img class="thumb" src="${esc(r.photo)}" alt="" style="width:76px;height:76px"></a>` : `<div class="thumb" style="width:76px;height:76px"></div>`}<div style="flex:1;min-width:0"><b>${esc(r.area)}</b><div class="small muted">${ago(r.created)}${r.note ? " · " + esc(r.note) : ""}</div>${r.lat ? `<a class="small" target="_blank" rel="noopener" href="https://www.google.com/maps?q=${r.lat},${r.lng}">Open in Google Maps</a>` : ""}</div></div><div class="row-between mt12"><span class="small muted">Status</span>${sel(r.id, REPORT_FLOW, r.status, ["Passed to city"])}</div></div>`).join("") : '<div class="empty">No reports yet.</div>'}</div>`;
       setStatus("reports", "Report updated");
@@ -777,10 +882,11 @@
     }
     if (adTab === "pickups") {
       ad.innerHTML = `<div class="section">${A.pickups.length ? A.pickups.slice().reverse().map(p => `<div class="card"><div class="row-between"><b>${esc(p.name)}</b>${pill(p.status)}</div>
-        <dl class="kv"><dt>When</dt><dd>${fmtDate(p.date)} · ${esc(p.slot)}</dd><dt>Phone</dt><dd><a href="tel:${esc(p.phone)}">${esc(p.phone)}</a></dd><dt>Address</dt><dd>${esc(p.address)}</dd><dt>Items</dt><dd>${p.items.map(i => esc((SEED.accepted.find(a => a.id === i) || {}).label || i)).join(", ")} · ${esc(p.weight)}</dd>${p.kg ? `<dt>Collected</dt><dd>${p.kg} kg</dd>` : ""}</dl>
+        <dl class="kv"><dt>When</dt><dd>${fmtDate(p.date)} · ${esc(p.slot)}</dd><dt>Phone</dt><dd><a href="tel:${esc(p.phone)}">${esc(p.phone)}</a></dd><dt>Address</dt><dd>${esc(p.address)}</dd><dt>The art</dt><dd><b>${p.keep ? "Wants to keep it" : `Sell it, ${CFG.giverShare}% to them`}</b></dd><dt>Items</dt><dd>${p.items.map(i => esc((SEED.accepted.find(a => a.id === i) || {}).label || i)).join(", ")} · ${esc(p.weight)}</dd>${p.kg ? `<dt>Collected</dt><dd>${p.kg} kg</dd>` : ""}</dl>
         ${p.photo ? `<img src="${esc(p.photo)}" alt="" style="border-radius:12px;margin-top:10px;max-height:160px">` : ""}
-        ${!["Collected", "Cancelled"].includes(p.status) ? `<div class="row-between mt12"><span class="small muted">Status</span>${sel(p.id, PICKUP_FLOW.slice(0, 3), p.status, ["Cancelled"])}</div><div class="btnrow mt12"><input class="input" type="number" min="0.5" step="0.5" placeholder="kg collected" id="kg-${p.id}" style="padding:9px 10px"><button class="btn primary sm" data-collect="${p.id}">Mark collected</button></div>` : ""}</div>`).join("") : '<div class="empty">No pickups yet.</div>'}</div>`;
+        ${!["Collected", "Cancelled"].includes(p.status) ? `<div class="row-between mt12"><span class="small muted">Status</span>${sel(p.id, PICKUP_FLOW.slice(0, 3), p.status, ["Cancelled"])}</div><div class="btnrow mt12"><input class="input" type="number" min="0.5" step="0.5" placeholder="kg collected" id="kg-${p.id}" style="padding:9px 10px"><button class="btn primary sm" data-collect="${p.id}">Mark collected</button></div>` : ""}${p.status === "Collected" ? `${A.artworks.filter(a => a.pickupId === p.id).map(a => `<div class="notice small mt12">🎨 ${esc(a.title)} · ${esc(artStatus(a))}</div>`).join("")}<button class="btn outline sm mt12" data-art="${p.id}">Record an artwork</button>` : ""}</div>`).join("") : '<div class="empty">No pickups yet.</div>'}</div>`;
       setStatus("pickups", "Pickup updated");
+      $$("[data-art]", ad).forEach(b => b.onclick = () => { artFor = b.dataset.art; adTab = "givers"; drawAdmin(root); });
       $$("[data-collect]", ad).forEach(b => b.onclick = () => {
         const id = b.dataset.collect, kg = parseFloat($("#kg-" + id, ad).value);
         if (!(kg > 0)) return toast("Enter the kg collected first");
@@ -789,7 +895,7 @@
       return;
     }
     if (adTab === "orders") {
-      ad.innerHTML = `<div class="section">${A.orders.length ? A.orders.slice().reverse().map(o => `<div class="card"><div class="row-between"><b>#${o.id.slice(-5).toUpperCase()} · ${esc(o.name)}</b><b class="price">${pkr(o.total)}</b></div><div class="small muted mt8">${o.items.map(i => `${i.qty} × ${esc(i.name)}${i.custom ? ` (“${esc(i.custom)}”)` : ""}`).join("<br>")}</div><dl class="kv"><dt>Placed</dt><dd>${fmtDate(o.created)}</dd><dt>Phone</dt><dd><a href="tel:${esc(o.phone)}">${esc(o.phone)}</a></dd><dt>Address</dt><dd>${esc(o.address)}</dd><dt>Payment</dt><dd>${esc(o.pay)}</dd></dl><div class="row-between mt12"><span class="small muted">Status</span>${sel(o.id, ORDER_FLOW, o.status, ["Cancelled"])}</div></div>`).join("") : '<div class="empty">No orders yet.</div>'}</div>`;
+      ad.innerHTML = `<div class="section">${A.orders.length ? A.orders.slice().reverse().map(o => `<div class="card"><div class="row-between"><b>#${o.id.slice(-5).toUpperCase()} · ${esc(o.name)}</b><b class="price">${pkr(o.total)}</b></div><div class="small muted mt8">${o.items.map(i => `${i.qty} × ${esc(i.name)}${i.custom ? ` (“${esc(i.custom)}”)` : ""}`).join("<br>")}</div><dl class="kv"><dt>Placed</dt><dd>${fmtDate(o.created)}</dd><dt>Phone</dt><dd><a href="tel:${esc(o.phone)}">${esc(o.phone)}</a></dd><dt>Address</dt><dd>${esc(o.address)}</dd><dt>Payment</dt><dd>${esc(o.pay)}</dd></dl>${A.artworks.filter(a => a.orderId === o.id).map(a => `<div class="notice small mt12">🎨 <b>${esc(a.title)}</b> was made from an item given by <b>${esc(a.giver)}</b>. ${a.paidAt ? `Their ${a.share}% is paid.` : a.status === "Sold" ? `Pay them ${pkr(a.due)} in the Givers tab.` : `${a.share}% goes to them once this is delivered.`}</div>`).join("")}<div class="row-between mt12"><span class="small muted">Status</span>${sel(o.id, ORDER_FLOW, o.status, ["Cancelled"])}</div></div>`).join("") : '<div class="empty">No orders yet.</div>'}</div>`;
       setStatus("orders", "Order updated");
       return;
     }
@@ -900,7 +1006,7 @@
     await Promise.all([loadCatalog(), loadMine()]);
   }
   function resetCustomer() {
-    Object.assign(S, { uid: null, email: "", user: { name: "", phone: "", area: "", address: "" }, stampsEarned: 0, stampsUsed: 0, rewardsClaimed: 0, reports: [], pickups: [], orders: [], bookings: [], invites: [], team: [], cart: [], cartUseStamp: false });
+    Object.assign(S, { uid: null, email: "", user: { name: "", phone: "", area: "", address: "" }, stampsEarned: 0, stampsUsed: 0, rewardsClaimed: 0, reports: [], pickups: [], orders: [], bookings: [], invites: [], team: [], artworks: [], payout: { method: "", number: "", name: "" }, cart: [], cartUseStamp: false });
     save(); reqTab = "pickups";
   }
   async function logOut() { tok.clear("customer"); resetCustomer(); toast("You're logged out"); go("#login"); }
@@ -1006,7 +1112,7 @@
   async function refreshInBackground(route) {
     if (refreshing) return; refreshing = true;
     try { await Promise.all([loadMine(), loadCatalog()]); } catch (e) { /* keep showing what we have */ } finally { refreshing = false; }
-    if (currentRoute() === route) render(true);
+    if (currentRoute() === route && !(document.activeElement && document.activeElement.matches("input, textarea"))) render(true);
   }
   function render(soft) {
     const h = (location.hash.slice(1) || "home").replace(/^\//, ""); let [route, ...rest] = h.split(/[-/]/); const arg = rest.join("-");
@@ -1021,7 +1127,7 @@
     const out = fn(view, arg);
     if (typeof out === "string") view.innerHTML = out;
     tabbar(route);
-    if (!soft && ["home", "requests", "shop"].includes(route)) refreshInBackground(route);
+    if (!soft && ["home", "requests", "shop", "earnings"].includes(route)) refreshInBackground(route);
   }
 
   /* ================= start ================= */

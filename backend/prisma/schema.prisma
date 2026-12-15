@@ -27,6 +27,10 @@ model User {
   stamps_earned   Int      @default(0)
   stamps_used     Int      @default(0)
   rewards_claimed Int      @default(0)
+  // Where the team sends this person's share of a sale.
+  payout_method   String   @default("") @db.VarChar(20)
+  payout_number   String   @default("") @db.VarChar(40)
+  payout_name     String   @default("") @db.VarChar(100)
   created_at      DateTime @default(now())
 
   photos     Photo[]
@@ -36,6 +40,7 @@ model User {
   bookings   Booking[]
   invites    Invite[]
   volunteers Volunteer[]
+  artworks   Artwork[]
 
   @@map("users")
 }
@@ -114,7 +119,9 @@ model Pickup {
   slot       String
   status     String   @default("Requested")
   kg         Decimal? @db.Decimal(6, 1)
+  keep       Boolean  @default(false) // true: the giver wants the artwork for themselves; false: sell it and share the sale
   created_at DateTime @default(now())
+  artworks   Artwork[]
 
   @@index([user_id])
   @@map("pickups")
@@ -200,6 +207,38 @@ model Volunteer {
 
   @@index([user_id])
   @@map("volunteers")
+}
+
+// An artwork made from something a person gave. Keeps who gave it, what it sold for, and whether they got their share.
+model Artwork {
+  id           String    @id @default(uuid()) @db.Uuid
+  // Empty when the person gave the item at a stall and has no account.
+  user_id      String?   @db.Uuid
+  user         User?     @relation(fields: [user_id], references: [id], onDelete: SetNull)
+  pickup_id    String?   @db.Uuid
+  pickup       Pickup?   @relation(fields: [pickup_id], references: [id], onDelete: SetNull)
+  giver_name   String
+  giver_phone  String
+  title        String
+  made_from    String
+  keep         Boolean   @default(false) // copied from the pickup: true = made for the giver, never sold
+  status       String    @default("Being made") // to sell: Being made, For sale, Sold · to keep: Being made, Ready, Handed over
+  price        Int?
+  product_id   String?   @unique
+  order_id     String?   @db.Uuid
+  share        Int // % of the sale that goes to the giver
+  sold_price   Int?
+  sold_at      DateTime?
+  giver_amount Int?
+  paid_at      DateTime?
+  paid_method  String?
+  paid_ref     String    @default("")
+  created_at   DateTime  @default(now())
+
+  @@index([user_id])
+  @@index([pickup_id])
+  @@index([order_id])
+  @@map("artworks")
 }
 
 // Shop settings the team edits in the dashboard (WhatsApp number, payment details). One row per key.
